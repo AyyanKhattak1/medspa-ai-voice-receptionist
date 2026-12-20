@@ -1,0 +1,152 @@
+{
+  "name": "Escalate Call",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "escalationmedspa",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -256,
+        0
+      ],
+      "id": "396e3747-44f1-45dd-9444-5c3d1afb0a65",
+      "name": "Webhook",
+      "webhookId": "19ddb624-170f-4cf4-afbf-80606fbf2cff"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst argsKey = 'argum' + 'ents';\nconst message = body.message || {};\nconst toolCall = (message.toolCalls && message.toolCalls[0]) || body.toolCall || {};\nconst args = toolCall.function ? toolCall.function[argsKey] : {};\n\nconst toolCallId = toolCall.id || body.toolCallId || 'call_unknown';\nconst vapiCallId = body.message?.call?.id || body.call?.id || 'manual_trigger';\n\n// Phone fallback\nconst rawPhone = args.patientPhone \n  || body.message?.call?.customer?.number \n  || body.call?.customer?.number \n  || 'N/A';\n\nconst patientName = args.patientName || 'Unknown Patient';\nconst treatmentName = args.treatmentName || 'Unspecified Treatment';\nconst treatmentDate = args.treatmentDate || 'Unspecified Date';\nconst reason = args.reason || 'No specific reason provided';\n\nreturn [{\n  json: {\n    toolCallId,\n    vapiCallId,\n    patient_phone: rawPhone,\n    patient_name: patientName,\n    treatment_name: treatmentName,\n    treatment_date: treatmentDate,\n    reason: reason,\n    status: 'pending'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "79e58eb0-75f2-4686-9fd7-7bb0d6b369f8",
+      "name": "Extract Args"
+    },
+    {
+      "parameters": {
+        "tableId": "escalations",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "call_log_id",
+              "fieldValue": "={{ $json.toolCallId }}"
+            },
+            {
+              "fieldId": "patient_name",
+              "fieldValue": "={{ $json.patient_name }}"
+            },
+            {
+              "fieldId": "patient_phone",
+              "fieldValue": "={{ $json.patient_phone }}"
+            },
+            {
+              "fieldId": "treatment_name",
+              "fieldValue": "={{ $json.treatment_name }}"
+            },
+            {
+              "fieldId": "treatment_date",
+              "fieldValue": "={{ $json.treatment_date }}"
+            },
+            {
+              "fieldId": "reason",
+              "fieldValue": "={{ $json.reason }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        128,
+        0
+      ],
+      "id": "51545153-7916-477f-b67d-8fcb098e0790",
+      "name": "Insert Escalation",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Kgb7mmpHZ8qt9kfA",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": true,
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"={{ $('Extract Args').first().json.toolCallId }}\",\n      \"result\": \"Escalation logged successfully. Front desk has been notified.\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        336,
+        0
+      ],
+      "id": "261adbd9-3e68-4f43-a7fc-a457930a585f",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Args",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Args": {
+      "main": [
+        [
+          {
+            "node": "Insert Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Escalation": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "dc6773e0-5eda-4967-9d20-673438e6fa80",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e2e3123a5bf9c0cd728258f5cdceee1e21d0c326201521c5cbf7a6263e261966"
+  },
+  "nodeGroups": [],
+  "id": "FypzYvMsOSu1oQJK",
+  "tags": []
+}

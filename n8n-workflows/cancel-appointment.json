@@ -1,0 +1,309 @@
+{
+  "name": "Cancel Appointment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cancelappointmentmedspa",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -832,
+        160
+      ],
+      "id": "20f32158-c13d-4543-827b-6fbbc41173f1",
+      "name": "Webhook",
+      "webhookId": "536d19db-3fcf-41c3-b177-6e014f8ebcde"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $json.toolCallId }}\",\n      \"result\": \"{{ $json.resultText }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        752,
+        144
+      ],
+      "id": "77e04c55-defb-489e-ab4e-97f5d7541f5e",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst argsKey = 'argum' + 'ents';\nconst message = body.message || {};\nconst toolCall = (message.toolCalls && message.toolCalls[0]) || body.toolCall || {};\nconst args = toolCall.function ? toolCall.function[argsKey] : {};\n\nconst toolCallId = toolCall.id || body.toolCallId || 'call_unknown';\nconst patientPhone = args.patientPhone || '';\nconst patientName = args.patientName || '';\nconst startTime = args.startTime || '';\nconst cancellationReason = args.cancellationReason || 'No reason provided';\n\n// Clean digits only for phone matching\nconst cleanPhone = patientPhone.replace(/\\D/g, '');\n\nreturn [{\n  json: {\n    toolCallId,\n    patientPhone,\n    cleanPhone,\n    patientName,\n    startTime,\n    cancellationReason\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -624,
+        160
+      ],
+      "id": "dc9d1f77-e1ad-4870-9f76-0d7079e7e0f0",
+      "name": "Extract Args"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "appointments",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "keyValue": "={{ $json.cleanPhone }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -416,
+        160
+      ],
+      "id": "db1db6aa-662e-4991-aaf3-30bec8b158c6",
+      "name": "Find Appointment in Supabase",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Kgb7mmpHZ8qt9kfA",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "00135952-04df-4aac-b7ca-3460bea3f5c1",
+              "leftValue": "={{ $json.id || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -208,
+        160
+      ],
+      "id": "35c02c90-7d2b-4e2d-9d31-ec091e800056",
+      "name": "Appointment Found?"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "2bf8a45571c1e99af87ade7b4285f28ea7487510fbdae179bc40ef890f16bea2@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Dolce Med Spa Booking Calendar"
+        },
+        "eventId": "={{ $json.calendar_event_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        64,
+        144
+      ],
+      "id": "b5cd10d0-0211-40a7-953d-100ef9234e77",
+      "name": "Delete an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cBtcrrgC1e4gYiOJ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "appointments",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Appointment Found?').first().json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "cancelled"
+            },
+            {
+              "fieldId": "cancellation_reason",
+              "fieldValue": "={{ $('Extract Args').first().json.cancellationReason }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        272,
+        144
+      ],
+      "id": "416c9dbc-ddce-41bc-8fac-cf08c6dafea6",
+      "name": "Mark Cancelled in Supabase",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Kgb7mmpHZ8qt9kfA",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const { toolCallId, patientName } = $('Extract Args').first().json;\nconst appt = $('Appointment Found?').first().json;\n\nconst serviceType = appt.service_type || 'appointment';\nconst reqDate = new Date(appt.start_time);\nconst dateStr = reqDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });\nconst timeStr = reqDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });\n\nconst nameGreeting = patientName ? ` ${patientName}` : '';\nconst resultText = `Your ${serviceType} appointment on ${dateStr} at ${timeStr} has been successfully cancelled${nameGreeting}. Let us know whenever you'd like to reschedule!`;\n\nreturn [{ json: { toolCallId, resultText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        144
+      ],
+      "id": "cf39e0e2-a28f-4b89-8a2f-d18d8e81c6d3",
+      "name": "Success Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $('Extract Args').first().json.toolCallId }}\",\n      \"result\": \"We did not find an appointment under that phone number. I will go ahead and transfer this call over to our front desk team to help you out.\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        64,
+        352
+      ],
+      "id": "e374fe03-39f8-47ba-88e0-7e3e14eaa83e",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Args",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Args": {
+      "main": [
+        [
+          {
+            "node": "Find Appointment in Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Appointment in Supabase": {
+      "main": [
+        [
+          {
+            "node": "Appointment Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Appointment Found?": {
+      "main": [
+        [
+          {
+            "node": "Delete an event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete an event": {
+      "main": [
+        [
+          {
+            "node": "Mark Cancelled in Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Cancelled in Supabase": {
+      "main": [
+        [
+          {
+            "node": "Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "3452faf3-f772-4d96-95c3-302a19c0dab1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e2e3123a5bf9c0cd728258f5cdceee1e21d0c326201521c5cbf7a6263e261966"
+  },
+  "nodeGroups": [],
+  "id": "mIMas0uGpl1Y8Haf",
+  "tags": []
+}

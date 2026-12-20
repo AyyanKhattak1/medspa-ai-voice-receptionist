@@ -1,0 +1,496 @@
+{
+  "name": "Reschedule Appointment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rescheduleAppointmentMED",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        0
+      ],
+      "id": "408fed8d-9863-45e8-8e06-ac9ba96eb902",
+      "name": "Webhook",
+      "webhookId": "1c5b7600-73fe-4e19-ba49-cd24f0afb7c4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst argsKey = 'argum' + 'ents';\nconst message = body.message || {};\nconst toolCall = (message.toolCalls && message.toolCalls[0]) || body.toolCall || {};\nconst args = toolCall.function ? toolCall.function[argsKey] : {};\n\nconst toolCallId = toolCall.id || body.toolCallId || 'call_unknown';\nconst rawPatientPhone = args.patientPhone || '';\nconst rawNewStartTime = args.newStartTime || args.startTime || '';\nconst serviceType = args.serviceType || 'General Consultation';\n\n// --- Step 1: Phone Sanitization (Extract last 10 digits) ---\nconst cleanPhone = rawPatientPhone.replace(/\\D/g, '').slice(-10);\n\n// --- Step 2: Time Calculations ---\nconst cleanBase = rawNewStartTime.replace(/Z$/, '').split('+')[0].split('-04:00')[0];\nconst [datePart, timePart] = cleanBase.split('T');\nconst [year, month, day] = datePart.split('-');\nconst [hourStr, minStr, secStr] = timePart.split(':');\n\nlet hour = parseInt(hourStr, 10);\nlet minute = parseInt(minStr, 10);\n\n// Add 1 hour (60 mins)\nhour = (hour + 1) % 24;\n\nconst endHourStr = String(hour).padStart(2, '0');\nconst endMinStr = String(minute).padStart(2, '0');\nconst endSecStr = secStr || '00';\n\nconst newStartISO = `${datePart}T${timePart}-04:00`;\nconst newEndISO = `${datePart}T${endHourStr}:${endMinStr}:${endSecStr}-04:00`;\n\n// --- Step 3: Provider & Room Auto-Routing ---\nconst serviceLower = serviceType.toLowerCase();\nlet providerName = 'Dr. Sarah Chen';\nlet roomNumber = 'Room 1';\n\nif (serviceLower.includes('botox') || serviceLower.includes('filler') || serviceLower.includes('injectable')) {\n  providerName = 'Emma Watson, RN';\n  roomNumber = 'Room 2';\n} else if (serviceLower.includes('facial') || serviceLower.includes('peel') || serviceLower.includes('esthetic')) {\n  providerName = 'Jessica Miller, LE';\n  roomNumber = 'Room 3';\n}\n\nreturn [{\n  json: {\n    toolCallId,\n    patientPhone: rawPatientPhone,\n    cleanPhone,\n    serviceType,\n    providerName,\n    roomNumber,\n    newStartTime: newStartISO,\n    newEndTime: newEndISO,\n    summary: `${serviceType.toUpperCase()} - RESCHEDULED (${providerName})`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ],
+      "id": "01a9aacc-5e98-44b0-a016-5b13fd9833d3",
+      "name": "Extract Args"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "appointments",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "keyValue": "={{ $('Extract Args').first().json.patientPhone }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "6a8e31e8-d9fd-4567-9527-6dcbdd35468e",
+      "name": "Lookup Active Booking",
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "Kgb7mmpHZ8qt9kfA",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "2bf8a45571c1e99af87ade7b4285f28ea7487510fbdae179bc40ef890f16bea2@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Dolce Med Spa Booking Calendar"
+        },
+        "limit": 20,
+        "timeMin": "={{ $('Extract Args').item.json.newStartTime }}",
+        "timeMax": "={{ $('Extract Args').item.json.newEndTime }}",
+        "options": {
+          "timeZone": {
+            "__rl": true,
+            "value": "America/New_York",
+            "mode": "list",
+            "cachedResultName": "America/New_York"
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        944,
+        -16
+      ],
+      "id": "78a1ac48-359d-4783-966b-d9ce15148d40",
+      "name": "Check New Slot Availability",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cBtcrrgC1e4gYiOJ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "15f20b12-e93f-4a17-840b-9b543688005f",
+              "leftValue": "={{ $json.id || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1200,
+        -16
+      ],
+      "id": "f12fe8f3-aa0f-4c2c-a002-b2993c8a9195",
+      "name": "New Slot Free?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $json.toolCallId }}\",\n      \"result\": \"{{ $json.resultText }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        0
+      ],
+      "id": "8db8206f-0f4a-4a01-8e3d-b12f1c9f0aa3",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "value": "2bf8a45571c1e99af87ade7b4285f28ea7487510fbdae179bc40ef890f16bea2@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Dolce Med Spa Booking Calendar"
+        },
+        "eventId": "={{ $('Lookup Active Booking').first().json.calendar_event_id }}",
+        "updateFields": {
+          "end": "={{ $('Extract Args').first().json.newEndTime }}",
+          "start": "={{ $('Extract Args').first().json.newStartTime }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1424,
+        -192
+      ],
+      "id": "2af659dd-48a8-4916-bdc0-887f2bd4f7ca",
+      "name": "Update an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cBtcrrgC1e4gYiOJ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "appointments",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Lookup Active Booking').first().json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "start_time",
+              "fieldValue": "={{ $('Extract Args').first().json.newStartTime }}"
+            },
+            {
+              "fieldId": "end_time",
+              "fieldValue": "={{ $('Extract Args').first().json.newEndTime }}"
+            },
+            {
+              "fieldId": "phone",
+              "fieldValue": "={{ $('Extract Args').item.json.cleanPhone }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "rescheduled"
+            },
+            {
+              "fieldId": "provider_name",
+              "fieldValue": "={{ $('Extract Args').item.json.providerName }}"
+            },
+            {
+              "fieldId": "provider",
+              "fieldValue": "={{ $('Extract Args').item.json.providerName }}"
+            },
+            {
+              "fieldId": "room_number",
+              "fieldValue": "={{ $('Extract Args').item.json.roomNumber }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1616,
+        -192
+      ],
+      "id": "ec53210c-8616-44fd-9ddb-81f9d2ee39e8",
+      "name": "Update a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Kgb7mmpHZ8qt9kfA",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const extractArgs = $('Extract Args').first().json;\nconst activeBooking = $('Lookup Active Booking').first().json;\n\nconst toolCallId = extractArgs.toolCallId;\nconst patientName = extractArgs.patientName || activeBooking.patient_name || 'Valued Patient';\nconst serviceType = activeBooking.service_type || 'appointment';\n\n// Parse and format the new start time for Ava's speech output\nconst newStart = new Date(extractArgs.newStartTime);\n\nconst dateStr = newStart.toLocaleDateString('en-US', {\n  weekday: 'long',\n  month: 'short',\n  day: 'numeric'\n});\n\nconst timeStr = newStart.toLocaleTimeString('en-US', {\n  hour: 'numeric',\n  minute: '2-digit',\n  hour12: true\n});\n\nconst resultText = `Success! Your ${serviceType} appointment for ${patientName} has been rescheduled to ${dateStr} at ${timeStr}. We look forward to seeing you!`;\n\nreturn [{\n  json: {\n    toolCallId,\n    resultText\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        -192
+      ],
+      "id": "5c46d3cd-cc08-43a6-bc9a-d3ea385582bb",
+      "name": "Success Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $json.toolCallId }}\",\n      \"result\": \"{{ $json.resultText }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        -192
+      ],
+      "id": "cd27a3ba-2956-47e3-b275-7c7850f9c299",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const extractArgs = $('Extract Args').first().json;\nconst activeBooking = $('Lookup Active Booking').first().json;\n\nconst toolCallId = extractArgs.toolCallId;\nconst patientName = extractArgs.patientName || activeBooking.patient_name || '';\n\n// Format requested date/time for clear feedback\nconst reqStart = new Date(extractArgs.newStartTime);\nconst dateStr = reqStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });\nconst timeStr = reqStart.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });\n\nconst nameGreeting = patientName ? ` ${patientName}` : '';\nconst resultText = `I'm sorry${nameGreeting}, but ${dateStr} at ${timeStr} is currently unavailable. Your original appointment remains active. Would you like me to check a different time or date?`;\n\nreturn [{\n  json: {\n    toolCallId,\n    resultText\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        0
+      ],
+      "id": "0774a84c-38e0-4405-9c13-e2050e4ff3c3",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "21a99a9c-5af6-4805-b6c7-5ce8b74d6c13",
+              "leftValue": "={{ $('Extract Args').item.json.cleanPhone }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        656,
+        0
+      ],
+      "id": "29c3ab9f-ca92-49da-b6af-4547dd9a87a7",
+      "name": "Booking Found?"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Retrieve the toolCallId from the Extract Args node\nconst toolCallId = $(\"Extract Args\").first().json.toolCallId || 'call_unknown';\n\n// Return a structured Vapi tool call response\nreturn [{\n  json: {\n    results: [\n      {\n        toolCallId: toolCallId,\n        result: \"I couldn't find an active upcoming appointment associated with that phone number. Could you please double-check the phone number or name on the booking?\"\n      }\n    ]\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        192
+      ],
+      "id": "4f5179ea-e73d-4ef6-818c-22acd7abb7c3",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $json.toolCallId }}\",\n      \"result\": \"{{ $json.resultText }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        192
+      ],
+      "id": "dc75ccf2-13b1-42eb-b353-57137f8c8202",
+      "name": "Respond to Webhook2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Args",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Args": {
+      "main": [
+        [
+          {
+            "node": "Lookup Active Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Active Booking": {
+      "main": [
+        [
+          {
+            "node": "Booking Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check New Slot Availability": {
+      "main": [
+        [
+          {
+            "node": "New Slot Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Slot Free?": {
+      "main": [
+        [
+          {
+            "node": "Update an event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update an event": {
+      "main": [
+        [
+          {
+            "node": "Update a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a row": {
+      "main": [
+        [
+          {
+            "node": "Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking Found?": {
+      "main": [
+        [
+          {
+            "node": "Check New Slot Availability",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "63b1c121-7759-4dca-a40f-6daa12ac0218",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e2e3123a5bf9c0cd728258f5cdceee1e21d0c326201521c5cbf7a6263e261966"
+  },
+  "nodeGroups": [],
+  "id": "mdVR3kKOTSLaYARq",
+  "tags": []
+}

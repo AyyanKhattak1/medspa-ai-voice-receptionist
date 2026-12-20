@@ -1,0 +1,191 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "fetchSlotsMED",
+      "description": "Looks for available appointment slots for the caller.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "preferredSlot": {
+            "type": "string",
+            "description": "The preferred date and time for the appointment.",
+            "default": ""
+          },
+          "serviceType": {
+            "type": "string",
+            "description": "The med spa service the caller wants to book.",
+            "default": ""
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "server": {
+      "url": "https://your-n8n-instance.example.com/webhook/fetch-slots-med",
+      "timeoutSeconds": 20,
+      "staticIpAddressesEnabled": false
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "bookAppointmentMED",
+      "description": "Books a med spa appointment for a patient.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The agreed appointment start time in ISO 8601 format."
+          },
+          "patientName": {
+            "type": "string",
+            "description": "The full name of the patient."
+          },
+          "serviceType": {
+            "type": "string",
+            "description": "The med spa service requested."
+          },
+          "patientPhone": {
+            "type": "string",
+            "description": "The phone number of the patient."
+          }
+        },
+        "required": [
+          "startTime",
+          "serviceType",
+          "patientName",
+          "patientPhone"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "server": {
+      "url": "https://your-n8n-instance.example.com/webhook/book-appointment-med",
+      "timeoutSeconds": 20,
+      "staticIpAddressesEnabled": false
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "rescheduleAppointmentMED",
+      "description": "Reschedules an existing med spa appointment using the patient's phone number and the new preferred date and time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "patientName": {
+            "type": "string",
+            "description": "The full name of the patient.",
+            "default": ""
+          },
+          "patientPhone": {
+            "type": "string",
+            "description": "The patient's phone number used to find the existing appointment."
+          },
+          "serviceType": {
+            "type": "string",
+            "description": "The type of service associated with the appointment.",
+            "default": ""
+          },
+          "newStartTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The new ISO 8601 start time requested by the patient."
+          }
+        },
+        "required": [
+          "patientPhone",
+          "newStartTime",
+          "serviceType",
+          "patientName"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "server": {
+      "url": "https://your-n8n-instance.example.com/webhook/reschedule-appointment-med",
+      "timeoutSeconds": 20,
+      "staticIpAddressesEnabled": false
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "cancelAppointmentMED",
+      "description": "Cancels an existing med spa appointment using the patient's phone number.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The ISO 8601 start time of the appointment to cancel, if specified."
+          },
+          "patientName": {
+            "type": "string",
+            "description": "The full name of the patient, if needed for verification."
+          },
+          "patientPhone": {
+            "type": "string",
+            "description": "The phone number associated with the appointment."
+          }
+        },
+        "required": [
+          "patientPhone"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "server": {
+      "url": "https://your-n8n-instance.example.com/webhook/cancel-appointment-med",
+      "timeoutSeconds": 20,
+      "staticIpAddressesEnabled": false
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "escalateCallMED",
+      "description": "Logs an urgent escalation or callback request when human intervention is required.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Detailed explanation of symptoms, complications, or escalation reason."
+          },
+          "patientName": {
+            "type": "string",
+            "description": "The caller's full name if provided or collected."
+          },
+          "patientPhone": {
+            "type": "string",
+            "description": "The caller's callback phone number."
+          },
+          "treatmentDate": {
+            "type": "string",
+            "description": "When the treatment took place (for example: yesterday or August 15th)."
+          },
+          "treatmentName": {
+            "type": "string",
+            "description": "The med spa treatment or procedure involved (for example: Botox or filler)."
+          }
+        },
+        "required": [
+          "patientPhone",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "server": {
+      "url": "https://your-n8n-instance.example.com/webhook/escalate-call-med",
+      "timeoutSeconds": 20,
+      "staticIpAddressesEnabled": false
+    }
+  }
+]

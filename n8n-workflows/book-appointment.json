@@ -1,0 +1,365 @@
+{
+  "name": "Book Appointment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bookappointmentmedspa",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1f1e5dd4-74ca-4e19-856a-2ae848515684",
+      "name": "Webhook",
+      "webhookId": "1a8f3fb9-2e1b-40bc-b574-0a6f1cc79435"
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": true,
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $json.toolCallId }}\",\n      \"result\": \"{{ $json.resultText }}\"\n    }\n  ]\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1664,
+        -16
+      ],
+      "id": "af5729fc-e9a8-42c7-b9b9-b4c83602ed9f",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst argsKey = 'argum' + 'ents';\nconst message = body.message || {};\nconst toolCall = (message.toolCalls && message.toolCalls[0]) || body.toolCall || {};\nconst args = toolCall.function ? toolCall.function[argsKey] : {};\n\nconst toolCallId = toolCall.id || body.toolCallId || 'call_unknown';\nconst rawStartTime = args.startTime || args.newStartTime || ''; // e.g., \"2026-08-16T15:00:00\"\nconst serviceType = args.serviceType || 'General Consultation';\nconst patientName = args.patientName || 'Valued Patient';\nconst patientPhone = args.patientPhone || '';\n\n// Clean base string e.g. \"2026-08-16T15:00:00\"\nconst cleanBase = rawStartTime.replace(/Z$/, '').split('+')[0].split('-04:00')[0];\nconst [datePart, timePart] = cleanBase.split('T');\nconst [year, month, day] = datePart.split('-');\nconst [hourStr, minStr, secStr] = timePart.split(':');\n\nlet hour = parseInt(hourStr, 10);\nlet minute = parseInt(minStr, 10);\n\n// Add 1 hour (60 mins)\nhour = (hour + 1) % 24;\n\nconst endHourStr = String(hour).padStart(2, '0');\nconst endMinStr = String(minute).padStart(2, '0');\nconst endSecStr = secStr || '00';\n\nconst startISOWithOffset = `${datePart}T${timePart}-04:00`;\nconst endISOWithOffset = `${datePart}T${endHourStr}:${endMinStr}:${endSecStr}-04:00`;\n\n// --- NEW PROVIDER & ROOM ROUTING LOGIC ---\nconst serviceLower = serviceType.toLowerCase();\nlet providerName = 'Dr. Sarah Chen';\nlet roomNumber = 'Room 1';\n\nif (serviceLower.includes('botox') || serviceLower.includes('filler') || serviceLower.includes('injectable')) {\n  providerName = 'Emma Watson, RN';\n  roomNumber = 'Room 2';\n} else if (serviceLower.includes('facial') || serviceLower.includes('peel') || serviceLower.includes('esthetic')) {\n  providerName = 'Jessica Miller, LE';\n  roomNumber = 'Room 3';\n}\n\nreturn [{\n  json: {\n    toolCallId,\n    startTime: startISOWithOffset,\n    endTime: endISOWithOffset,\n    serviceType,\n    patientName,\n    patientPhone,\n    providerName,\n    roomNumber,\n    summary: `${serviceType.toUpperCase()} - ${patientName} (${providerName})`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ],
+      "id": "e6622661-05a2-4c1a-9ef4-e004e169e756",
+      "name": "Extract Args"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "2bf8a45571c1e99af87ade7b4285f28ea7487510fbdae179bc40ef890f16bea2@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Dolce Med Spa Booking Calendar"
+        },
+        "limit": 20,
+        "timeMin": "={{ $json.startTime }}",
+        "timeMax": "={{ $json.endTime }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        384,
+        0
+      ],
+      "id": "a2eab759-6708-4abb-8db8-3d40ff649fac",
+      "name": "Get many events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cBtcrrgC1e4gYiOJ",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "0edbc585-3554-4d68-91ea-69dc2bde4a98",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "0",
+              "operator": {
+                "type": "boolean",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        576,
+        0
+      ],
+      "id": "7230a747-f2e4-42eb-b2d7-b221aea9056a",
+      "name": "Slot Still Free?"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "2bf8a45571c1e99af87ade7b4285f28ea7487510fbdae179bc40ef890f16bea2@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Dolce Med Spa Booking Calendar"
+        },
+        "start": "={{ $('Extract Args').first().json.startTime }}",
+        "end": "={{ $('Extract Args').first().json.endTime }}",
+        "additionalFields": {
+          "description": "=={{ 'Patient: ' + $('Extract Args').first().json.patientName + '\\nPhone: ' + $('Extract Args').first().json.patientPhone }}",
+          "summary": "={{ $('Extract Args').first().json.summary }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        -16
+      ],
+      "id": "4f7927eb-23b3-43ac-9aed-2d1b81f5c1b6",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cBtcrrgC1e4gYiOJ",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": true,
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $('Extract Args').item.json.toolCallId }}\",\n      \"result\": \"Unfortnately there has been an error while booking your slot. I would require a few minutes of your precios time.\"\n    }\n  ]\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1040,
+        160
+      ],
+      "id": "0d696e6e-a8e1-4c68-a42f-24a1f37989dc",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "tableId": "appointments",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "client_name",
+              "fieldValue": "={{ $('Extract Args').first().json.patientName }}"
+            },
+            {
+              "fieldId": "phone",
+              "fieldValue": "={{ $('Extract Args').first().json.patientPhone }}"
+            },
+            {
+              "fieldId": "service_type",
+              "fieldValue": "={{ $('Extract Args').first().json.serviceType }}"
+            },
+            {
+              "fieldId": "start_time",
+              "fieldValue": "={{ $('Extract Args').first().json.startTime }}"
+            },
+            {
+              "fieldId": "calendar_event_id",
+              "fieldValue": "={{ $json.id }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "'confirmed'"
+            },
+            {
+              "fieldId": "end_time",
+              "fieldValue": "={{ $('Extract Args').item.json.endTime }}"
+            },
+            {
+              "fieldId": "provider_name",
+              "fieldValue": "={{ $('Extract Args').item.json.providerName }}"
+            },
+            {
+              "fieldId": "room_number",
+              "fieldValue": "={{ $('Extract Args').item.json.roomNumber }}"
+            },
+            {
+              "fieldId": "provider",
+              "fieldValue": "={{ $('Extract Args').item.json.providerName }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1232,
+        -32
+      ],
+      "id": "088cc6ee-4ca2-4577-b63d-ea930cde2455",
+      "name": "Create a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Kgb7mmpHZ8qt9kfA",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const { toolCallId, patientName, startTime, serviceType } = $('Extract Args').first().json;\nconst reqDate = new Date(startTime);\n\nconst dateStr = reqDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });\nconst timeStr = reqDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });\n\nconst resultText = `Great news ${patientName}! You are all booked for your ${serviceType} on ${dateStr} at ${timeStr}. We look forward to seeing you!`;\n\nreturn [{ json: { toolCallId, resultText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1424,
+        -16
+      ],
+      "id": "e5012d83-5929-47f2-9f47-8f1f11ac6131",
+      "name": "Success Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    {\n      \"toolCallId\": \"{{ $('Extract Args').item.json.toolCallId }}\",\n      \"result\": \"Unfortnately the requested slot is already booked. Would you like me to look for other slots?\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        832,
+        256
+      ],
+      "id": "0a6e7a42-3110-4f11-afc6-c9c689d850d3",
+      "name": "Respond to Webhook2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Args",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Args": {
+      "main": [
+        [
+          {
+            "node": "Get many events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events": {
+      "main": [
+        [
+          {
+            "node": "Slot Still Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Still Free?": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "15d95af6-5965-4453-a1ec-4c56ef79e3d5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e2e3123a5bf9c0cd728258f5cdceee1e21d0c326201521c5cbf7a6263e261966"
+  },
+  "nodeGroups": [],
+  "id": "87b5oWa5ttNikvux",
+  "tags": []
+}

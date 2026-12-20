@@ -1,0 +1,309 @@
+{
+  "name": "Check Slot Availability",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "fetch-slots-med",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "5df9c707-24eb-4915-a03b-32759c0c4233",
+      "name": "Webhook",
+      "webhookId": "84cdd374-d6d2-4f4c-b530-5674843063cb"
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": true,
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [{ \"toolCallId\": \"{{ $json.toolCallId }}\", \"result\": \"There has been a little error on my end. Would require your few minutes.\" }]\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1712,
+        240
+      ],
+      "id": "64a6216d-7fac-410d-9c4c-837655076a74",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c7fc8fde-09ef-4e0b-abf4-e0d8eec5d4ed",
+              "leftValue": "={{ $json.preferredSlot }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "8ccf3611-5803-416c-b122-452a55a904e9",
+              "leftValue": "={{ $json.serviceType }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        512,
+        0
+      ],
+      "id": "0ba43df9-dff4-492b-9865-7e26fa89a7e9",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst preferredSlot = input.preferredSlot || \"\"; // e.g., \"2026-08-16T15:00:00-04:00\"\nconst serviceType = input.serviceType || \"\";\nconst toolCallId = input.toolCallId;\n\n// Extract the YYYY-MM-DD date portion\nconst date = preferredSlot.split('T')[0];\n\n// Extract timezone offset (e.g., \"-04:00\", \"+00:00\", or \"Z\") from preferredSlot\nconst matchOffset = preferredSlot.match(/(Z|[+-]\\d{2}:\\d{2})$/);\nconst offset = matchOffset ? matchOffset[0] : \"-04:00\";\n\n// Append explicit offset so Google Calendar queries local business hours instead of UTC\nconst dayStart = `${date}T09:00:00${offset}`;\nconst dayEnd = `${date}T18:00:00${offset}`;\n\nconst durations = {\n  \"hydrafacial\": 45, \"botox\": 20, \"laser hair removal\": 30,\n  \"chemical peel\": 40, \"microneedling\": 60, \"dermal filler\": 45,\n  \"massage\": 60\n};\nconst key = Object.keys(durations).find(k => serviceType.toLowerCase().includes(k));\nconst durationMin = durations[key] || 60;\n\nreturn [{ json: { toolCallId, preferredSlot, serviceType, dayStart, dayEnd, durationMin } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        -96
+      ],
+      "id": "cecd18f5-dc96-4eb8-851b-27c558158778",
+      "name": "Compute Search Window"
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "2bf8a45571c1e99af87ade7b4285f28ea7487510fbdae179bc40ef890f16bea2@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Dolce Med Spa Booking Calendar"
+        },
+        "timeMin": "={{ $json.dayStart }}",
+        "timeMax": "={{ $json.dayEnd }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1104,
+        -96
+      ],
+      "id": "27e02c52-ea95-402a-acc8-7ea5f6567dbe",
+      "name": "Your Spa Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "cBtcrrgC1e4gYiOJ",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": true,
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [\n    { \n      \"toolCallId\": \"{{ $json.toolCallId }}\", \n      \"result\": \"{{ $json.resultText }}\" \n    }\n  ]\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1712,
+        64
+      ],
+      "id": "015a1f4b-8c00-4f3b-b0fc-6fbdfae08d84",
+      "name": "Calendar Error"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst computeData = $('Compute Search Window').first().json;\nconst { dayStart, dayEnd, durationMin, toolCallId, preferredSlot } = computeData;\n\n// 1. Build busy intervals from Google Calendar response\nconst busy = items\n  .filter(i => i.json.start && i.json.end)\n  .map(i => ({\n    start: new Date(i.json.start.dateTime || i.json.start),\n    end: new Date(i.json.end.dateTime || i.json.end)\n  }))\n  .sort((a, b) => a.start - b.start);\n\nconst slotLenMs = durationMin * 60000;\nconst bufferMs = 10 * 60000;\nlet cursor = new Date(dayStart);\nconst dayEndTime = new Date(dayEnd);\nconst openSlots = [];\n\n// 2. Find all free slots in the day\nfor (const b of busy) {\n  while (cursor.getTime() + slotLenMs <= b.start.getTime()) {\n    openSlots.push(new Date(cursor));\n    cursor = new Date(cursor.getTime() + slotLenMs + bufferMs);\n  }\n  if (cursor < b.end) cursor = new Date(b.end.getTime() + bufferMs);\n}\nwhile (cursor.getTime() + slotLenMs <= dayEndTime.getTime()) {\n  openSlots.push(new Date(cursor));\n  cursor = new Date(cursor.getTime() + slotLenMs + bufferMs);\n}\n\n// 3. Format helper tied explicitly to America/New_York\nconst formatTime = (date) =>\n  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });\n\nconst formatDate = (date) =>\n  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });\n\nlet resultText = '';\n\n// 4. Check preferred slot availability\nif (preferredSlot) {\n  const reqDate = new Date(preferredSlot);\n  \n  // Check if requested time matches any free slot (within 1-minute margin)\n  const isAvailable = openSlots.some(\n    slot => Math.abs(slot.getTime() - reqDate.getTime()) < 60000\n  );\n\n  if (isAvailable) {\n    resultText = `Yes! ${formatTime(reqDate)} on ${formatDate(reqDate)} is available. Would you like me to go ahead and book that for you?`;\n  } else {\n    const top3 = openSlots.slice(0, 3).map(formatTime);\n    const altText = top3.length\n      ? `However, I have other openings that day at ${top3.join(', ')}.`\n      : `Unfortunately, there are no other openings that day.`;\n      \n    resultText = `${formatTime(reqDate)} is not available. ${altText}`;\n  }\n} else {\n  const top3 = openSlots.slice(0, 3).map(formatTime);\n  resultText = top3.length\n    ? `I have openings at ${top3.join(', ')}. Which works best for you?`\n    : `I don't have any openings that day — want me to check the next day?`;\n}\n\nreturn [{ json: { toolCallId, resultText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        -112
+      ],
+      "id": "23c4f539-6ca4-4f4d-bc9e-666e55edcb6b",
+      "name": "Compute Open Slots"
+    },
+    {
+      "parameters": {
+        "enableResponseOutput": true,
+        "respondWith": "json",
+        "responseBody": "={\n  \"results\": [{ \"toolCallId\": \"{{ $json.toolCallId }}\", \"result\": \"{{ $json.resultText }}\" }]\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1712,
+        -112
+      ],
+      "id": "d22cd1b2-c42e-4dd4-9b8f-ea9aac5bd8b2",
+      "name": "success"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst message = body.message || {};\nconst toolCall = (message.toolCalls && message.toolCalls[0]) || body.toolCall || {};\nconst argsKey = 'argum' + 'ents';\nconst fn = toolCall.function || {};\nconst args = fn[argsKey] || {};\n\nlet rawSlot = args.preferredSlot || '';\n\n// If rawSlot lacks a timezone offset, append Eastern Time offset (-04:00)\nif (rawSlot && !rawSlot.includes('-04:00') && !rawSlot.endsWith('Z') && !rawSlot.includes('+')) {\n  rawSlot = `${rawSlot.replace(/Z$/, '')}-04:00`;\n}\n\nlet localDateStr = '';\n\nif (rawSlot) {\n  const dateObj = new Date(rawSlot);\n\n  // Format date part explicitly in New York time: YYYY-MM-DD\n  const parts = dateObj.toLocaleDateString('en-US', {\n    timeZone: 'America/New_York',\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit'\n  }).split('/');\n\n  // Convert MM/DD/YYYY -> YYYY-MM-DD\n  localDateStr = `${parts[2]}-${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}`;\n}\n\nreturn [{\n  json: {\n    toolCallId: toolCall.id || body.toolCallId || 'call_unknown',\n    preferredSlot: rawSlot, // Now outputs \"2026-08-17T15:00:00-04:00\"\n    localDate: localDateStr,\n    serviceType: args.serviceType || null\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "83b6a6ae-af8f-4e65-b2bd-ac36c5c84537",
+      "name": "Extract Args1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Read the input variables from your 'Compute Search Window' node\nconst computeData = $('Compute Search Window').first().json;\nconst { preferredSlot, toolCallId } = computeData;\n\nlet resultText = '';\n\nif (preferredSlot) {\n  const reqDate = new Date(preferredSlot);\n\n  // Format date: e.g., \"Aug 14\"\n  const formattedDate = reqDate.toLocaleDateString('en-US', {\n    month: 'short',\n    day: 'numeric'\n  });\n\n  // Format time: e.g., \"3:00 PM\"\n  const formattedTime = reqDate.toLocaleTimeString('en-US', {\n    hour: 'numeric',\n    minute: '2-digit'\n  });\n\n  resultText = `Unfortunately, ${formattedTime} on ${formattedDate} is not available. Would you like me to find the nearest available times around ${formattedTime}?`;\n} else {\n  // Generic fallback if preferredSlot wasn't passed\n  resultText = `Unfortunately, that preferred date and time slot is not available. Would you like me to grab available times near it?`;\n}\n\nreturn [{ json: { toolCallId, resultText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        64
+      ],
+      "id": "c7d5f095-d8bd-400f-b7c1-4f91b6df5880",
+      "name": "Compute Open Slots (Unavailable)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Args1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Compute Search Window",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Search Window": {
+      "main": [
+        [
+          {
+            "node": "Your Spa Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Your Spa Calendar": {
+      "main": [
+        [
+          {
+            "node": "Compute Open Slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compute Open Slots (Unavailable)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Open Slots": {
+      "main": [
+        [
+          {
+            "node": "success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Args1": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Open Slots (Unavailable)": {
+      "main": [
+        [
+          {
+            "node": "Calendar Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "714f0451-a897-42f4-a9a4-4e56da3c4912",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e2e3123a5bf9c0cd728258f5cdceee1e21d0c326201521c5cbf7a6263e261966"
+  },
+  "nodeGroups": [],
+  "id": "9wlJ7q36qTwgw1cy",
+  "tags": []
+}
